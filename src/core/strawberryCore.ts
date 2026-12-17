@@ -821,6 +821,106 @@ class strawberryCore extends strawberryReusable{
         }   
         
     }
+    
+    static async selectRecord(schemaName: string, conditionString?: string){
+        // Check database connection
+        if (this.isConnected !== true) {
+            throw new Error("StrawberryDB: Database is not connected.");
+        }
+
+        // Validate optional condition
+        if (
+            conditionString !== undefined &&
+            (typeof conditionString !== "string" || !conditionString.trim())
+        ) {
+            throw new Error("StrawberryDB: Invalid condition string.");
+        }
+
+        // SELECT records from MongoDB
+        if (this.databaseType === "mongodb") {
+            try {
+                // Get MongoDB model
+                const model = mongoose.models[schemaName];
+
+                if (!model) {
+                    throw new Error(
+                        `StrawberryDB: Schema '${schemaName}' does not exist.`
+                    );
+                }
+
+                // Prepare filter
+                let filter = {};
+
+                if (conditionString !== undefined) {
+                    const tokens = this.tokenizeCondition(conditionString);
+                    filter = this.parseWhere(tokens);
+                }
+
+                // Execute SELECT query
+                const result = await model.find(filter).select("+_id").lean();
+
+                // Track query
+                queryTracker.trackQuery(
+                    `model.find(${JSON.stringify(filter)})`,
+                    "select",
+                    this.databaseType
+                );
+
+                return result;
+
+            } catch (error: any) {
+                throw new Error(
+                    `StrawberryDB selectRecord(): ${error.message}`
+                );
+            }
+        }
+
+        // SELECT records from PostgreSQL
+        if (this.databaseType === "postgresql") {
+            try {
+                const pool: pg.Pool = this.databaseURL as pg.Pool;
+
+                // Escape table name
+                const safeTable =
+                    `"${schemaName.replace(/"/g, '""')}"`;
+
+                // Prepare SELECT query
+                let query = `SELECT * FROM ${safeTable}`;
+                let values: any[] = [];
+
+                // Convert WHERE condition
+                if (conditionString !== undefined) {
+                    const convertedWhere = this.convertPostgresWhere(
+                        conditionString,
+                        0
+                    );
+
+                    query += ` ${convertedWhere.query}`;
+                    values = convertedWhere.values;
+                }
+
+                // Execute query
+                const result = await pool.query(query, values);
+
+                // Track query
+                queryTracker.trackQuery(
+                    query,
+                    "select",
+                    this.databaseType
+                );
+
+                return result.rows;
+
+            } catch (error: any) {
+                throw new Error(
+                    `StrawberryDB selectRecord(): ${error.message}`
+                );
+            }
+        }
+
+        throw new Error("StrawberryDB: Unsupported database type.");
+    }
+
 }
 
 module.exports = {strawberryCore};

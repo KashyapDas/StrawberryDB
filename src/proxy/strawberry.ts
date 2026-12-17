@@ -42,7 +42,7 @@ const strawberry = new Proxy(strawberryCore, {
 
         return {
             createSchema: (
-                schemaDefination: Record<string, any>,
+               schemaDefination: Record<string, any>,
                 returnValue?: boolean
             ) => target.createSchema(prop, schemaDefination, returnValue),
 
@@ -58,7 +58,11 @@ const strawberry = new Proxy(strawberryCore, {
             updateRecord: (
                 conditionString: string,
                 updateProps: Record<string, any>
-            ) => target.updateRecord(prop, conditionString, updateProps)
+            ) => target.updateRecord(prop, conditionString, updateProps),
+
+            selectRecord : (
+                conditionString ?: string
+            ) => target.selectRecord(prop, conditionString)
         };
     }
 }) as StrawberryAPI;
