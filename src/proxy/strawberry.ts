@@ -26,6 +26,15 @@ type SchemaAPI = {
         conditionString: string,
         updateProps: Record<string, any>
     ) => Promise<any>;
+
+    selectRecord : (
+        conditionString ?: string
+    ) => Promise<any>;
+
+    deleteRecord : (
+        conditionString ?: string,
+    )=> Promise<any>;
+
 };
 
 type StrawberryAPI = {
