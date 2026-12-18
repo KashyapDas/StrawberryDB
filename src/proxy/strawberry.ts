@@ -62,7 +62,11 @@ const strawberry = new Proxy(strawberryCore, {
 
             selectRecord : (
                 conditionString ?: string
-            ) => target.selectRecord(prop, conditionString)
+            ) => target.selectRecord(prop, conditionString),
+
+            deleteRecord : (
+                conditionString ?: string,
+            )=> target.deleteRecord(prop, conditionString)
         };
     }
 }) as StrawberryAPI;

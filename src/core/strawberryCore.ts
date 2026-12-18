@@ -570,7 +570,8 @@ class strawberryCore extends strawberryReusable{
                         ALTER TABLE "${table1}"
                         ADD CONSTRAINT "${constraintName}"
                         FOREIGN KEY ("${addedProperties}")
-                        REFERENCES "${table2}" ("_id");
+                        REFERENCES "${table2}" ("_id")
+                        ON DELETE CASCADE;
                     `;
 
                     await pool.query(addConstraintQuery);
@@ -920,6 +921,170 @@ class strawberryCore extends strawberryReusable{
 
         throw new Error("StrawberryDB: Unsupported database type.");
     }
+    
+    static async deleteRecord(schemaName: string, conditionString?: string){
+        try {
+            // Check database connection
+            if (!this.isConnected || !this.databaseURL) {
+                throw new Error("Database is not connected.");
+            }
+
+            if (!schemaName?.trim()) {
+                throw new Error("Schema name is required.");
+            }
+
+            // Validate condition
+            if (
+                conditionString !== undefined &&
+                !conditionString.trim()
+            ) {
+                throw new Error("Invalid deletion condition.");
+            }
+
+            // =====================================
+            // MONGODB IMPLEMENTATION
+            // =====================================
+            if (this.databaseType === "mongodb") {
+
+                const model = mongoose.models[schemaName];
+
+                if (!model) {
+                    throw new Error("Schema does not exist.");
+                }
+
+                // Convert condition into MongoDB filter
+                let filter = {};
+
+                if (conditionString !== undefined) {
+                    const tokens = this.tokenizeCondition(conditionString);
+                    filter = this.parseWhere(tokens);
+                }
+
+                // Find parent documents
+                const documents = await model.find(filter);
+
+                const visited = new Set<string>();
+
+                // Recursive cascade deletion
+                const cascadeDelete = async (
+                    currentModel: any,
+                    currentDocuments: any[]
+                ): Promise<void> => {
+
+                    if (!currentDocuments.length) return;
+
+                    // Prevent circular relationship recursion
+                    const documentIds = currentDocuments.map(
+                        document => document._id
+                    );
+
+                    for (const document of currentDocuments) {
+                        visited.add(
+                            `${currentModel.modelName}:${String(document._id)}`
+                        );
+                    }
+
+                    // Find all models referencing the current model
+                    const childModels = Object.values(mongoose.models);
+
+                    for (const childModel of childModels as any[]) {
+
+                        childModel.schema.eachPath(
+                            async () => {}
+                        );
+
+                        // Find reference fields pointing to current model
+                        const referencePaths: string[] = [];
+
+                        childModel.schema.eachPath(
+                            (pathName: string, schemaType: any) => {
+                                if (
+                                    schemaType.options?.ref ===
+                                    currentModel.modelName
+                                ) {
+                                    referencePaths.push(pathName);
+                                }
+                            }
+                        );
+
+                        // Delete dependent documents
+                        for (const referencePath of referencePaths) {
+
+                            const childDocuments = await childModel.find({
+                                [referencePath]: {
+                                    $in: documentIds
+                                }
+                            });
+
+                            if (childDocuments.length) {
+                                await cascadeDelete(
+                                    childModel,
+                                    childDocuments
+                                );
+                            }
+                        }
+                    }
+
+                    // Delete current documents after their children
+                    await currentModel.deleteMany({
+                        _id: {
+                            $in: documentIds
+                        }
+                    });
+                };
+
+                await cascadeDelete(model, documents);
+
+                return {
+                    acknowledged: true,
+                    deletedCount: documents.length
+                };
+            }
+
+            // =====================================
+            // POSTGRESQL IMPLEMENTATION
+            // =====================================
+            if (this.databaseType === "postgresql") {
+
+                const pool = this.databaseURL as pg.Pool;
+
+                // Validate SQL identifier
+                if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(schemaName)) {
+                    throw new Error("Invalid table name.");
+                }
+
+                let query = `DELETE FROM "${schemaName}"`;
+                let values: unknown[] = [];
+
+                if (conditionString !== undefined) {
+
+                    const {
+                        query: whereQuery,
+                        values: whereValues
+                    } = this.convertPostgresWhere(
+                        `WHERE ${conditionString}`,
+                        0
+                    );
+
+                    query += ` ${whereQuery}`;
+                    values = whereValues;
+                }
+
+                const result = await pool.query(query, values);
+
+                return {
+                    acknowledged: true,
+                    deletedCount: result.rowCount ?? 0
+                };
+            }
+
+            throw new Error("Unsupported database type.");
+
+        } catch (error) {
+            throw error;
+        }
+    }
+
 
 }
 

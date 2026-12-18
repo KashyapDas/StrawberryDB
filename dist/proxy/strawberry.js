@@ -11,7 +11,8 @@ const strawberry = new Proxy(strawberryCore, {
             createRelation: (table2, addedProperties, returnValue) => target.createRelation(prop, table2, addedProperties, returnValue),
             insertRecord: (schemaProperty) => target.insertRecord(prop, schemaProperty),
             updateRecord: (conditionString, updateProps) => target.updateRecord(prop, conditionString, updateProps),
-            selectRecord: (conditionString) => target.selectRecord(prop, conditionString)
+            selectRecord: (conditionString) => target.selectRecord(prop, conditionString),
+            deleteRecord: (conditionString) => target.deleteRecord(prop, conditionString)
         };
     }
 });
